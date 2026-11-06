@@ -50,6 +50,8 @@ Set `config.fill_once=True`, `config.min_mixing=1`, and `config.num_readers=1` t
 
 By default (`config.evict_on_read=True`) a buffer index is returned to the writers as soon as it is read, so each sample is consumed once. Set `config.evict_on_read=False` to keep read entries in the buffer for re-sampling and have the client manage eviction with `loader.evict(indices)`. Never evicting will freeze the buffer once it fills, and evicting faster than writers can refill will make reads wait. Every batch carries the buffer index of each row in `batch[0][INDEX_KEY]` (a `(bs,)` int64 tensor). `config.evict_on_read=False` is not supported with `fill_once=True`.
 
+For automatic replay, set `config.replay_probability` between 0 and 1 (exclusive of 1). Each read independently retains the sample with that probability, otherwise freeing its slot for new data. A value of 0.5 gives two reads per sample on average. This requires streaming mode with `evict_on_read=True`.
+
 ## Notes
 
 Each Dataloader owns one shared CPU shuffle buffer. The owner writer (`proc_idx=0`) allocates it with `Tensor.share_memory_()` and hosts a local `AF_UNIX` coordinator socket for attachment and queue state.

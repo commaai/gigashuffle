@@ -447,7 +447,14 @@ def streaming_reader(config: DataloaderConfig, ready_q: SimpleQueue[tuple[Buffer
   for batch_idx in count():
     idx_list = fetch_rand_from_queue(coord, 'full', config.bs, min_mixing_n=min_mixing_n, log_progress=batch_idx == 0 and config.local_rank == 0 and proc_idx == 0)
     copy_to_reader_buffer(reader_buffer, shuffle_buffer, idx_list)
-    coord.push(return_queue, idx_list)
+    if config.replay_probability:
+      returned = {'full': [], 'empty': []}
+      for idx in idx_list:
+        returned['full' if random.random() < config.replay_probability else 'empty'].append(idx)
+      for which, indices in returned.items():
+        coord.push(which, indices)
+    else:
+      coord.push(return_queue, idx_list)
     send_reader_buffer(ready_q, ready_e, reader_buffer, proc_idx)
 
 
@@ -486,6 +493,8 @@ class MultiprocessShuffledDataloader(IterableDataset):
     self.config = config
     assert config.num_writers > 0, "gigashuffle requires num_writers > 0"
     assert config.queue_name, "MultiprocessShuffledDataloader requires config.queue_name"
+    assert 0 <= config.replay_probability < 1, "replay_probability must be in [0, 1)"
+    assert not config.replay_probability or (config.evict_on_read and not config.fill_once), "replay_probability requires streaming automatic eviction"
     assert not (config.fill_once and not config.evict_on_read), "evict_on_read=False is not supported with fill_once"
     if config.fill_once:
       assert config.num_readers == 1, "fill_once requires num_readers == 1"
